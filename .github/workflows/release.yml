@@ -209,12 +209,18 @@ jobs:
           # platform, so check rather than trust the exit code.
           case "${TARGETS}" in
             nexus|both)
-              A=cadenzaflow-entra-identity
-              URL="${NEXUS_URL}/org/cadenzaflow/bpm/extension/${A}/${VERSION}/${A}-${VERSION}.pom"
-              CODE="$(curl -s -o /dev/null -w '%{http_code}' "${URL}")"
-              echo "nexus ${A}:${VERSION} -> ${CODE}"
-              if [ "${CODE}" != "200" ]; then
-                echo "::error::The artifact is missing from the Nexus after a successful deploy."
+              FAILED=0
+              # Both Spring lines: the primary artifact targets Spring 6 (what
+              # the Run/Tomcat distributions ship), -4 targets Spring 7 (Boot 4
+              # and the starter-4 family).
+              for A in cadenzaflow-entra-identity cadenzaflow-entra-identity-4; do
+                URL="${NEXUS_URL}/org/cadenzaflow/bpm/extension/${A}/${VERSION}/${A}-${VERSION}.pom"
+                CODE="$(curl -s -o /dev/null -w '%{http_code}' "${URL}")"
+                echo "nexus ${A}:${VERSION} -> ${CODE}"
+                [ "${CODE}" = "200" ] || FAILED=1
+              done
+              if [ "${FAILED}" = "1" ]; then
+                echo "::error::At least one artifact is missing from the Nexus after a successful deploy."
                 exit 1
               fi
               ;;

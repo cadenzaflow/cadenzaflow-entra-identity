@@ -2,9 +2,15 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <groupId>org.cadenzaflow.bpm.extension</groupId>
-  <artifactId>cadenzaflow-entra-identity</artifactId>
-  <name>cadenzaflow-entra-identity</name>
-  <version>1.0.0-SNAPSHOT</version>
+  <artifactId>cadenzaflow-entra-identity-root</artifactId>
+  <name>cadenzaflow-entra-identity - root</name>
+  <version>1.1.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+
+  <modules>
+    <module>extension</module>
+    <module>extension-4</module>
+  </modules>
 
   <description>
     CadenzaFlow identity provider plugin for Microsoft Entra ID (formerly Azure AD),
@@ -47,7 +53,11 @@
     <maven.version.ignore>.*-M\d+,.*-RC\d+,.*-SNAPSHOT,(?i).*-(alpha|beta)\d*</maven.version.ignore>
 
     <cadenzaflow.version>1.2.1</cadenzaflow.version>
-    <spring-framework.version>7.0.8</spring-framework.version>
+    <!-- primary artifact: the Spring 6 line, which is what the Run/Tomcat
+         distributions ship (platform 1.2.1 = Boot 3.5 / Spring 6.2) -->
+    <spring-framework6.version>6.2.18</spring-framework6.version>
+    <!-- -4 artifact: the Spring 7 line, for Boot 4 / the starter-4 family -->
+    <spring-framework7.version>7.0.8</spring-framework7.version>
     <jackson.version>2.18.4</jackson.version>
     <caffeine.version>3.2.0</caffeine.version>
     <micrometer.version>1.15.4</micrometer.version>
@@ -69,20 +79,13 @@
     <central-publishing-maven-plugin.version>0.11.0</central-publishing-maven-plugin.version>
   </properties>
 
-  <dependencies>
+  <dependencyManagement>
+    <dependencies>
     <!-- CadenzaFlow engine (provided by the embedding application) -->
     <dependency>
       <groupId>org.cadenzaflow.bpm</groupId>
       <artifactId>cadenzaflow-engine</artifactId>
       <version>${cadenzaflow.version}</version>
-      <scope>provided</scope>
-    </dependency>
-
-    <!-- Spring (provided by the embedding application; the -4 starter line ships Spring FW 7) -->
-    <dependency>
-      <groupId>org.springframework</groupId>
-      <artifactId>spring-web</artifactId>
-      <version>${spring-framework.version}</version>
       <scope>provided</scope>
     </dependency>
 
@@ -147,7 +150,8 @@
       <version>2.3.232</version>
       <scope>test</scope>
     </dependency>
-  </dependencies>
+    </dependencies>
+  </dependencyManagement>
 
   <build>
     <plugins>
