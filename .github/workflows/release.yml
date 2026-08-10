@@ -1,0 +1,275 @@
+name: Release
+
+# One trigger, whole release: set the version, publish to the CadenzaFlow
+# Nexus and/or Maven Central, tag it, and cut a GitHub release.
+#
+# Same shape as cadenzaflow-keycloak's release workflow, so all CadenzaFlow
+# extensions ship the same way.
+#
+# Two destinations, two mechanisms - see the release profile in pom.xml:
+#   Nexus   - maven-deploy-plugin, artifact by artifact, altDeploymentRepository
+#   Central - one signed bundle (sources + javadoc + GPG) via Sonatype's plugin
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version, e.g. 1.0.0. Empty = use the POM version as-is (Central rejects SNAPSHOTs).'
+        required: false
+        type: string
+      targets:
+        description: 'Where to publish'
+        required: true
+        default: 'both'
+        type: choice
+        options:
+          - 'both'
+          - 'nexus'
+          - 'central'
+      skip_tests:
+        description: 'Skip tests during the release build'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+      create_tag:
+        description: 'Tag v<version> and cut a GitHub release when publishing succeeds'
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NEXUS_REPO_ID: cadenzaflow-nexus
+  NEXUS_URL: https://nexus.cadenzaflow.com/repository/cadenzaflow-nexus
+
+jobs:
+  release:
+    name: Publish ${{ inputs.targets }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java setup
+        uses: actions/setup-java@v4
+        with:
+          # matches maven.compiler.release in the POM
+          java-version: 17
+          distribution: temurin
+          cache: maven
+
+      - name: Set and validate the release version
+        id: v
+        env:
+          WANT_VERSION: ${{ inputs.version }}
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          if [ -n "${WANT_VERSION}" ]; then
+            mvn -B -q org.codehaus.mojo:versions-maven-plugin:2.17.1:set \
+              -DnewVersion="${WANT_VERSION}" -DgenerateBackupPoms=false
+          fi
+          VERSION="$(mvn -q -N help:evaluate -Dexpression=project.version -DforceStdout)"
+          echo "VERSION=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Releasing version: ${VERSION}"
+
+          # Fail here rather than 20 minutes in: Maven Central only accepts
+          # release versions, and it rejects the whole bundle, not one artifact.
+          case "${TARGETS}" in
+            central|both)
+              case "${VERSION}" in
+                *-SNAPSHOT)
+                  echo "::error::Maven Central does not accept SNAPSHOTs (${VERSION}). Pass a release version, or set targets=nexus."
+                  exit 1
+                  ;;
+              esac
+              ;;
+          esac
+
+      - name: Configure Maven settings.xml
+        env:
+          NEXUS_USERNAME: ${{ secrets.NEXUS_USERNAME }}
+          NEXUS_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
+          CENTRAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
+          CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          case "${TARGETS}" in
+            nexus|both)
+              if [ -z "${NEXUS_USERNAME}" ] || [ -z "${NEXUS_PASSWORD}" ]; then
+                echo "::error::NEXUS_USERNAME or NEXUS_PASSWORD secret is missing."
+                exit 1
+              fi
+              ;;
+          esac
+          case "${TARGETS}" in
+            central|both)
+              if [ -z "${CENTRAL_TOKEN_USERNAME}" ] || [ -z "${CENTRAL_TOKEN_PASSWORD}" ]; then
+                echo "::error::CENTRAL_TOKEN_USERNAME or CENTRAL_TOKEN_PASSWORD secret is missing. Generate a user token at https://central.sonatype.com/account and add both to this repository's secrets."
+                exit 1
+              fi
+              ;;
+          esac
+
+          mkdir -p ~/.m2
+          # Values are resolved from the environment at RUN time, so whichever
+          # secrets are absent simply stay empty and unused.
+          cat > ~/.m2/settings.xml <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
+                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                    xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0
+                                        http://maven.apache.org/xsd/settings-1.0.0.xsd">
+            <servers>
+              <server>
+                <id>cadenzaflow-nexus</id>
+                <username>${env.NEXUS_USERNAME}</username>
+                <password>${env.NEXUS_PASSWORD}</password>
+              </server>
+              <server>
+                <id>central</id>
+                <username>${env.CENTRAL_TOKEN_USERNAME}</username>
+                <password>${env.CENTRAL_TOKEN_PASSWORD}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
+
+      - name: Import the release signing key
+        if: ${{ inputs.targets == 'central' || inputs.targets == 'both' }}
+        env:
+          GPG_KEY: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "${GPG_KEY}" ]; then
+            echo "::error::MAVEN_GPG_PRIVATE_KEY secret is missing. Central requires every artifact to be signed."
+            exit 1
+          fi
+          # Tell gpg to take the passphrase from the command line instead of
+          # asking a terminal, which CI does not have. Without this every
+          # signature fails with "Inappropriate ioctl for device".
+          mkdir -p ~/.gnupg && chmod 700 ~/.gnupg
+          printf 'pinentry-mode loopback\nbatch\nno-tty\n' >> ~/.gnupg/gpg.conf
+          printf 'allow-loopback-pinentry\n' >> ~/.gnupg/gpg-agent.conf
+          gpgconf --kill gpg-agent || true
+
+          printf '%s' "${GPG_KEY}" | gpg --batch --import
+          gpg --list-secret-keys --keyid-format=long | sed -n '1,6p'
+
+      - name: Publish to CadenzaFlow Nexus
+        if: ${{ inputs.targets == 'nexus' || inputs.targets == 'both' }}
+        env:
+          SKIP_TESTS: ${{ inputs.skip_tests || 'false' }}
+          # settings.xml references ${env.NEXUS_*} - Maven resolves these at RUN
+          # time, so the secrets must be in THIS step's env, not only in the
+          # step that wrote the file.
+          NEXUS_USERNAME: ${{ secrets.NEXUS_USERNAME }}
+          NEXUS_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
+        run: |
+          SKIP_FLAG=""
+          if [ "${SKIP_TESTS}" = "true" ]; then
+            SKIP_FLAG="-DskipTests"
+          fi
+          # No -Prelease here on purpose: the plain deploy plugin handles Nexus.
+          # NOTE: maven-deploy-plugin 3.x syntax is "id::url" (two segments).
+          # The legacy "id::default::url" form parses the server id as
+          # "id::default" -> credentials lookup misses -> anonymous PUT -> 401.
+          mvn -B deploy \
+            -DaltDeploymentRepository="${NEXUS_REPO_ID}::${NEXUS_URL}" \
+            ${SKIP_FLAG}
+
+      - name: Publish to Maven Central
+        if: ${{ inputs.targets == 'central' || inputs.targets == 'both' }}
+        env:
+          CENTRAL_TOKEN_USERNAME: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
+          CENTRAL_TOKEN_PASSWORD: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
+          GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: |
+          # The release profile attaches sources, javadoc and signatures, and
+          # pins autoPublish=false / waitUntil=validated: this uploads and
+          # validates but never makes anything public on its own.
+          mvn -B clean deploy \
+            -Prelease \
+            -DskipTests \
+            -Dgpg.passphrase="${GPG_PASSPHRASE}"
+
+      - name: Verify what actually landed
+        env:
+          VERSION: ${{ steps.v.outputs.VERSION }}
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          # "Successful release, empty repository" has happened before on the
+          # platform, so check rather than trust the exit code.
+          case "${TARGETS}" in
+            nexus|both)
+              A=cadenzaflow-entra-identity
+              URL="${NEXUS_URL}/org/cadenzaflow/bpm/extension/${A}/${VERSION}/${A}-${VERSION}.pom"
+              CODE="$(curl -s -o /dev/null -w '%{http_code}' "${URL}")"
+              echo "nexus ${A}:${VERSION} -> ${CODE}"
+              if [ "${CODE}" != "200" ]; then
+                echo "::error::The artifact is missing from the Nexus after a successful deploy."
+                exit 1
+              fi
+              ;;
+          esac
+          case "${TARGETS}" in
+            central|both)
+              echo "::notice::Central deployment uploaded and validated. It is NOT public yet - press Publish at https://central.sonatype.com/publishing/deployments. Sync to repo1 takes a few minutes after that."
+              ;;
+          esac
+
+      - name: Tag and cut a GitHub release
+        if: ${{ inputs.create_tag && inputs.version != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.v.outputs.VERSION }}
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          TAG="v${VERSION}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "::notice::Tag ${TAG} already exists on the remote, leaving it alone."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git tag -a "${TAG}" -m "Release ${VERSION}"
+            git push origin "${TAG}"
+          fi
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "::notice::GitHub release ${TAG} already exists."
+          else
+            gh release create "${TAG}" \
+              --title "${TAG}" \
+              --notes "CadenzaFlow identity provider plugin for Microsoft Entra ID ${VERSION}.
+
+          Published to: ${TARGETS}
+
+          Coordinates: \`org.cadenzaflow.bpm.extension:cadenzaflow-entra-identity:${VERSION}\`"
+          fi
+
+      - name: Summary
+        if: always()
+        env:
+          VERSION: ${{ steps.v.outputs.VERSION }}
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          {
+            echo "## Release ${VERSION}"
+            echo ""
+            echo "- Targets: \`${TARGETS}\`"
+            echo "- Nexus: \`${NEXUS_URL}\`"
+            echo "- Status: \`${{ job.status }}\`"
+            case "${TARGETS}" in
+              central|both)
+                echo ""
+                echo "Central deployments wait for a human: <https://central.sonatype.com/publishing/deployments>"
+                ;;
+            esac
+          } >> "$GITHUB_STEP_SUMMARY"
