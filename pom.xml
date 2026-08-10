@@ -249,8 +249,20 @@
         </pluginManagement>
       </build>
     </profile>
+    <!--
+      Maven Central release: sources, javadoc, GPG signatures and Sonatype's
+      bundle upload. The Nexus deploy does NOT use this profile - it is a plain
+      `mvn deploy -DaltDeploymentRepository=...`, because the two destinations
+      need opposite setups: Nexus takes an artifact-by-artifact Maven deploy,
+      Central takes one signed bundle.
+    -->
     <profile>
       <id>release</id>
+      <properties>
+        <!-- this POM has no distributionManagement, so the ordinary deploy has
+             nowhere to go; the bundle upload replaces it -->
+        <maven.deploy.skip>true</maven.deploy.skip>
+      </properties>
       <build>
         <plugins>
           <plugin>
@@ -294,6 +306,13 @@
                 <goals>
                   <goal>sign</goal>
                 </goals>
+                <configuration>
+                  <!-- CI has no terminal to type a passphrase into -->
+                  <gpgArguments>
+                    <arg>--pinentry-mode</arg>
+                    <arg>loopback</arg>
+                  </gpgArguments>
+                </configuration>
               </execution>
             </executions>
           </plugin>
@@ -303,8 +322,17 @@
             <version>${central-publishing-maven-plugin.version}</version>
             <extensions>true</extensions>
             <configuration>
-              <publishingServerId>publish-to-central</publishingServerId>
-              <autoPublish>true</autoPublish>
+              <!-- `central` matches the server id used by the platform and the
+                   Keycloak plugin, so one set of credentials serves all three -->
+              <publishingServerId>central</publishingServerId>
+              <!--
+                Deliberately not auto-published. The run uploads and validates;
+                the deployment then waits in the Central portal until a human
+                presses Publish. Publishing is irreversible - a version number
+                can never be reused - so that stays a human decision.
+              -->
+              <autoPublish>false</autoPublish>
+              <waitUntil>validated</waitUntil>
             </configuration>
           </plugin>
         </plugins>
