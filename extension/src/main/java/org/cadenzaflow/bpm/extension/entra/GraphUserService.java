@@ -305,14 +305,24 @@ public class GraphUserService extends EntraServiceBase {
     public int compare(User u1, User u2) {
       int c = 0;
       for (int i = 0; i < order.length; i++) {
+        // classic switch, not the arrow form: these sources are also compiled
+        // at release 11 for the -java11 artifact, and arrow switches need 14+
         switch (order[i]) {
-          case USER_ID -> c = EntraServiceBase.compare(u1.getId(), u2.getId());
-          case EMAIL -> c = EntraServiceBase.compare(u1.getEmail(), u2.getEmail());
-          case FIRST_NAME -> c = EntraServiceBase.compare(u1.getFirstName(), u2.getFirstName());
-          case LAST_NAME -> c = EntraServiceBase.compare(u1.getLastName(), u2.getLastName());
-          default -> {
+          case USER_ID:
+            c = EntraServiceBase.compare(u1.getId(), u2.getId());
+            break;
+          case EMAIL:
+            c = EntraServiceBase.compare(u1.getEmail(), u2.getEmail());
+            break;
+          case FIRST_NAME:
+            c = EntraServiceBase.compare(u1.getFirstName(), u2.getFirstName());
+            break;
+          case LAST_NAME:
+            c = EntraServiceBase.compare(u1.getLastName(), u2.getLastName());
+            break;
+          default:
             // do nothing
-          }
+            break;
         }
         if (c != 0) {
           return desc[i] ? -c : c;
