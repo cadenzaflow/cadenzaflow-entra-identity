@@ -273,13 +273,21 @@ public class GraphGroupService extends EntraServiceBase {
     public int compare(Group g1, Group g2) {
       int c = 0;
       for (int i = 0; i < order.length; i++) {
+        // classic switch, not the arrow form: these sources are also compiled
+        // at release 11 for the -java11 artifact, and arrow switches need 14+
         switch (order[i]) {
-          case GROUP_ID -> c = EntraServiceBase.compare(g1.getId(), g2.getId());
-          case NAME -> c = EntraServiceBase.compare(g1.getName(), g2.getName());
-          case TYPE -> c = EntraServiceBase.compare(g1.getType(), g2.getType());
-          default -> {
+          case GROUP_ID:
+            c = EntraServiceBase.compare(g1.getId(), g2.getId());
+            break;
+          case NAME:
+            c = EntraServiceBase.compare(g1.getName(), g2.getName());
+            break;
+          case TYPE:
+            c = EntraServiceBase.compare(g1.getType(), g2.getType());
+            break;
+          default:
             // do nothing
-          }
+            break;
         }
         if (c != 0) {
           return desc[i] ? -c : c;

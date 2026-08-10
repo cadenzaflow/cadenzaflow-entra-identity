@@ -40,10 +40,11 @@ generation your application runs — Spring 7 changed binary signatures the
 `MultiValueMap`, so the `HttpEntity` constructors take `HttpHeaders` now), so
 the wrong one fails at runtime with `IncompatibleClassChangeError`.
 
-| Your runtime | Artifact |
-|---|---|
-| CadenzaFlow Run / Tomcat distribution, Spring Boot 3.x (Spring Framework 6) | `cadenzaflow-entra-identity` |
-| Spring Boot 4 / the `cadenzaflow-bpm-spring-boot-starter-4` family (Spring Framework 7) | `cadenzaflow-entra-identity-4` |
+| Your runtime | Artifact | Built for |
+|---|---|---|
+| CadenzaFlow Run / Tomcat distribution, Spring Boot 3.x (Spring Framework 6) | `cadenzaflow-entra-identity` | Java 17, spring-web 6, httpclient5 |
+| Spring Boot 4 / the `cadenzaflow-bpm-spring-boot-starter-4` family (Spring Framework 7) | `cadenzaflow-entra-identity-4` | Java 17, spring-web 7, httpclient5 |
+| Runtimes still on JDK 11 / Spring Framework 5.3 | `cadenzaflow-entra-identity-java11` | Java 11, spring-web 5.3, httpclient4 |
 
 Platform 1.2.1 ships Spring Boot 3.5 / Spring Framework 6.2 in its Run and
 Tomcat distributions, so that is the primary artifact.

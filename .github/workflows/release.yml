@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version, e.g. 1.0.0. Empty = use the POM version as-is (Central rejects SNAPSHOTs).'
+        description: 'Release version, e.g. 1.2.0. Empty = use the POM version as-is (Central rejects SNAPSHOTs).'
         required: false
         type: string
       targets:
@@ -210,10 +210,10 @@ jobs:
           case "${TARGETS}" in
             nexus|both)
               FAILED=0
-              # Both Spring lines: the primary artifact targets Spring 6 (what
+              # All three lines: the primary artifact targets Spring 6 (what
               # the Run/Tomcat distributions ship), -4 targets Spring 7 (Boot 4
-              # and the starter-4 family).
-              for A in cadenzaflow-entra-identity cadenzaflow-entra-identity-4; do
+              # and the starter-4 family), -java11 targets Spring 5.3 on JDK 11.
+              for A in cadenzaflow-entra-identity cadenzaflow-entra-identity-4 cadenzaflow-entra-identity-java11; do
                 URL="${NEXUS_URL}/org/cadenzaflow/bpm/extension/${A}/${VERSION}/${A}-${VERSION}.pom"
                 CODE="$(curl -s -o /dev/null -w '%{http_code}' "${URL}")"
                 echo "nexus ${A}:${VERSION} -> ${CODE}"

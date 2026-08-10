@@ -4,12 +4,13 @@
   <groupId>org.cadenzaflow.bpm.extension</groupId>
   <artifactId>cadenzaflow-entra-identity-root</artifactId>
   <name>cadenzaflow-entra-identity - root</name>
-  <version>1.1.0-SNAPSHOT</version>
+  <version>1.2.0-SNAPSHOT</version>
   <packaging>pom</packaging>
 
   <modules>
     <module>extension</module>
     <module>extension-4</module>
+    <module>extension-java11</module>
   </modules>
 
   <description>
@@ -58,6 +59,9 @@
     <spring-framework6.version>6.2.18</spring-framework6.version>
     <!-- -4 artifact: the Spring 7 line, for Boot 4 / the starter-4 family -->
     <spring-framework7.version>7.0.8</spring-framework7.version>
+    <!-- -java11 artifact: Spring 5.3 line + httpclient4, for JDK 11 runtimes -->
+    <spring-framework5.version>5.3.39</spring-framework5.version>
+    <httpclient4.version>4.5.14</httpclient4.version>
     <jackson.version>2.18.4</jackson.version>
     <caffeine.version>3.2.0</caffeine.version>
     <micrometer.version>1.15.4</micrometer.version>
