@@ -34,11 +34,25 @@ troubleshooting table of live-observed errors.
 
 ## Usage
 
+Two artifacts, one set of sources. Pick the one that matches the Spring
+generation your application runs — Spring 7 changed binary signatures the
+6-compiled classes depend on (`HttpHeaders` no longer implements
+`MultiValueMap`, so the `HttpEntity` constructors take `HttpHeaders` now), so
+the wrong one fails at runtime with `IncompatibleClassChangeError`.
+
+| Your runtime | Artifact |
+|---|---|
+| CadenzaFlow Run / Tomcat distribution, Spring Boot 3.x (Spring Framework 6) | `cadenzaflow-entra-identity` |
+| Spring Boot 4 / the `cadenzaflow-bpm-spring-boot-starter-4` family (Spring Framework 7) | `cadenzaflow-entra-identity-4` |
+
+Platform 1.2.1 ships Spring Boot 3.5 / Spring Framework 6.2 in its Run and
+Tomcat distributions, so that is the primary artifact.
+
 ```xml
 <dependency>
   <groupId>org.cadenzaflow.bpm.extension</groupId>
   <artifactId>cadenzaflow-entra-identity</artifactId>
-  <version>1.0.0</version>
+  <version>1.1.0</version>
 </dependency>
 ```
 
