@@ -171,13 +171,32 @@ Tokens for *your API* (not Graph tokens!) need an audience and roles:
 
    > **Token version (affects `iss` and `aud`).** By default the registration mints
    > **v1** access tokens: `iss: https://sts.windows.net/{TENANT_ID}/` (trailing
-   > slash) and `aud: api://{CLIENT_ID}`. Setting
-   > `"api": { "requestedAccessTokenVersion": 2 }` in the **Manifest** switches them
-   > to **v2**: `iss: https://login.microsoftonline.com/{TENANT_ID}/v2.0` and `aud:`
-   > the **bare client id**. v2 is recommended (it matches the ID tokens). Either way,
-   > decode a real token at https://jwt.ms and configure the resource server with the
-   > exact values — a strict issuer/audience check rejects mismatches with 401.
-   > The requested `scope` keeps the `api://{CLIENT_ID}/access` form in both versions.
+   > slash) and `aud: api://{CLIENT_ID}`. Switching it to **v2** yields
+   > `iss: https://login.microsoftonline.com/{TENANT_ID}/v2.0` and `aud:` the **bare
+   > client id**. v2 is recommended — it matches what the ID tokens already use.
+   > Either way, decode a real token at https://jwt.ms and configure the resource
+   > server with the exact values: a strict issuer/audience check rejects mismatches
+   > with 401. The requested `scope` keeps the `api://{CLIENT_ID}/access` form in
+   > both versions.
+
+   **Switching the access-token version to 2:**
+
+   a. Open the **App registration** (not the Enterprise application — that blade has
+      no Manifest item): *Identity → Applications → App registrations →* **All
+      applications** *→ your app*. Direct link:
+      `https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationMenuBlade/~/Overview/appId/{CLIENT_ID}`
+   b. Left menu → expand **Manage** → **Manifest** (bottom of that group).
+   c. Set the version and **Save**. The property name depends on which manifest
+      format the editor shows — the **Microsoft Graph** manifest nests it under
+      `api`, the legacy **AAD Graph** manifest has it at the top level:
+
+      ```json
+      "api": { "requestedAccessTokenVersion": 2 }     // Microsoft Graph manifest
+      "accessTokenAcceptedVersion": 2                  // AAD Graph (legacy) manifest
+      ```
+   d. Only **newly issued** tokens change; already-issued ones keep the v1 shape
+      until they expire (~60–90 minutes). Re-request a token and decode it to
+      confirm `ver: 2.0` before updating the resource-server configuration.
 2. *App roles → Create app role*: **Display name** and — critically — **Value** must
    equal a role name your API's security config checks (for opentmf-cadenzaflow's
    defaults: `admin`; create `reader` / `writer` the same way if you use them);
