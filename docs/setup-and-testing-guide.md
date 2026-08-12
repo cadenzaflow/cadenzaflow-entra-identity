@@ -56,8 +56,9 @@ Placeholders used throughout:
    Entra/Graph usage in this guide costs nothing.
 4. Heads-up: your admin user object is an *external identity* (UPN like
    `you_hotmail.com#EXT#@{TENANT_DOMAIN}`) and usually has **no `mail` attribute**.
-   It can log in (the plugin falls back to UPN), but always test with the clean
-   member user created next.
+   With the §4 browser-SSO settings it **cannot sign in to the webapps** — the login
+   fails with `Attribute value for 'email' cannot be null` (see the box in §2.1).
+   Always use the clean member user created next.
 
 ## 2. Directory test data
 
@@ -71,7 +72,23 @@ Placeholders used throughout:
 3. Create, then open the user → **Properties → Edit properties** → *Contact
    information* → **Email** → set the address that should become the engine user id
    (no mailbox needed; this populates the Graph `mail` attribute). **Save.**
-   Email-mode cannot identify a user whose `mail` is empty (UPN fallback aside).
+
+> **Why the Email field is not optional, and why the UPN fallback does not cover it.**
+> Two different components read a mail address, at two different moments:
+>
+> 1. **Browser sign-in** — Spring Security's `user-name-attribute: email` (§4) reads the
+>    `email` claim out of the **Graph `/oidc/userinfo`** response. Graph returns that
+>    claim only for accounts that have a mailbox or a `mail` attribute; for the rest the
+>    field is simply absent and the login fails with
+>    `Attribute value for 'email' cannot be null`.
+> 2. **Directory lookup** — the plugin then resolves the user and their groups, and it is
+>    *here* that `fallback-to-upn-when-mail-empty` applies.
+>
+> The fallback belongs to step 2, so it cannot rescue step 1: the request never gets that
+> far. A mail-less account therefore cannot use the webapps, no matter how the plugin is
+> configured. Setting **Email** on the test user fixes it for good; alternatively point
+> `user-name-attribute` at a claim every account has (`preferred_username`), at the cost
+> of engine user ids that are UPNs rather than mail addresses.
 
 > **Password lifecycle.** Every admin-created or admin-reset password carries a
 > "force change at next sign-in" flag. It becomes permanent only after **one
@@ -251,14 +268,28 @@ spring.security.oauth2:
 ```
 
 REST API security (opentmf openid-rbac-security shown; adapt for other stacks —
-the essentials are the JWKS URI and mapping roles from the `roles` claim):
+the essentials are the JWKS URI, the expected issuer and audience, and mapping roles
+from the `roles` claim):
 
 ```yaml
 opentmf.security:
-  jwk-set-uri: https://login.microsoftonline.com/{TENANT_ID}/discovery/v2.0/keys
-  user-claim: email
-  authorities-claim: roles
+  issuers:
+    - name: entra
+      issuer: https://login.microsoftonline.com/{TENANT_ID}/v2.0
+      jwk-set-uri: https://login.microsoftonline.com/{TENANT_ID}/discovery/v2.0/keys
+      audiences: [ {CLIENT_ID} ]     # v2 tokens (§3.6); v1 mints api://{CLIENT_ID}
+      user-claim: email
+      authorities-claim: roles
 ```
+
+> **Prefer the issuer list over the flat `opentmf.security.jwk-set-uri` form, even for a
+> single provider.** The flat form validates the signature but neither `iss` nor `aud`,
+> and one Entra tenant mints tokens for *every* application registered in it — so a token
+> issued to an unrelated app in the same tenant verifies against the same JWKS and is
+> accepted. Naming the issuer and the expected audience closes that. The two forms are
+> mutually exclusive: declaring both fails the boot deliberately, so an application whose
+> own defaults already set `opentmf.security.jwk-set-uri` must clear it (`""`) when it
+> switches to `issuers`.
 
 ## 5. Verification runbook
 
@@ -355,10 +386,11 @@ discourages it; real clients use the authorization-code flow (as the webapp does
 |---|---|---|
 | `AADSTS7000215 Invalid client secret` | Secret **ID** (GUID) used instead of the **Value** | §3.1 — new secret, copy the Value |
 | `AADSTS50055` / `user_password_expired` (curl) | Temp password never changed interactively | One browser login (§5.3), then retry |
-| HTTP 500 after Microsoft login; `Attribute value for 'email' cannot be null` | Signed in with a mail-less account (usually the `#EXT#` admin via silent SSO), or §3.3/§3.5 missing, or user's Email not set | Incognito + *Use another account*; §2.1, §3.3, §3.5 |
+| HTTP 500 after Microsoft login; `Attribute value for 'email' cannot be null` | Signed in with a mail-less account (usually the `#EXT#` admin via silent SSO), or §3.3/§3.5 missing, or user's Email not set. The plugin's UPN fallback does **not** cover this — see the box in §2.1 | Incognito + *Use another account*; §2.1, §3.3, §3.5 |
 | `AADSTS50011` redirect URI mismatch | URI absent or differs | §3.4, exact match |
 | Startup: administrator group does not exist | Missing / not Security type / name typo | §2.2 |
 | Startup or lookup: displayName not unique | Duplicate group names | Rename, or `use-group-display-name-as-camunda-group-id: false` |
+| Boot fails: trust declared more than once | Both `opentmf.security.jwk-set-uri` and `issuers` set — often because the application ships one as a default | Keep `issuers`, clear the other (`OPENTMF_SECURITY_JWK_SET_URI: ""`); §4 REST block |
 | REST 401 with a token | Wrong audience (Graph token) or API still validating another issuer's JWKS | `scope=api://{CLIENT_ID}/...`; §4 REST block |
 | REST 401 only after enabling strict issuer/audience checks | v1↔v2 token-version mismatch: configured `iss`/`aud` do not match what the app actually mints | Decode a real token; align with §3.6 (v2 → `.../v2.0` + bare client id; v1 → `sts.windows.net/{tenant}/` + `api://{CLIENT_ID}`) |
 | API audit shows an opaque GUID instead of the user | `email` optional claim declared for ID tokens only | Add it for the **Access** token type too (§3.5), or use `user-claim: oid` |

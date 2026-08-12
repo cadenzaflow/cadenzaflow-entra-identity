@@ -65,7 +65,9 @@ plugin.identity.entra:
   client-id: <app registration client id>
   client-secret: <secret>
   use-email-as-camunda-user-id: true       # engine user id = mail attribute
-  fallback-to-upn-when-mail-empty: true    # guests / accounts without Exchange mail
+  fallback-to-upn-when-mail-empty: true    # directory lookup only — does NOT make a
+                                           # mail-less account able to sign in, see
+                                           # docs/setup-and-testing-guide.md §2.1
   use-group-display-name-as-camunda-group-id: true   # readable group ids; must be unique
   transitive-group-membership: true        # nested Entra groups grant like direct ones
   security-groups-only: true
