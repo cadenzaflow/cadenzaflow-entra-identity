@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+- httpclient5 5.4.3 -> 5.6.5, which brings httpcore5 and httpcore5-h2 5.4.4.
+  httpclient5 5.4.3 is affected by CVE-2026-64607 (moderate) and brought
+  httpcore5 5.3.4 (CVE-2026-54399, high) and httpcore5-h2 5.3.4 (CVE-2026-54428,
+  high). The `-java11` artifact uses httpclient 4.5 and is not affected.
+- The build and the tests use jackson-databind 2.21.9 (before: 2.18.4) and
+  micrometer-core 1.15.12 (before: 1.15.4), the first versions without a known
+  vulnerability on the lines the platform uses. Neither is delivered with the
+  plugin: the application brings its own.
+
 ### Added
 - Initial Entra ID (Azure AD) identity provider plugin for CadenzaFlow, backed by
   Microsoft Graph, mirroring the scope of the cadenzaflow-keycloak plugin: user and
