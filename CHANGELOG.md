@@ -28,3 +28,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Architecture tests (ArchUnit) and an on-demand PIT mutation-testing profile.
 - Complete setup and testing guide (`docs/setup-and-testing-guide.md`), verified
   against a live Entra tenant.
+
+### Changed
+- Built and tested against CadenzaFlow 1.3.1 (before: 1.2.1), with the Spring
+  Framework versions of that platform release: 6.2.19 for the primary artifact
+  and 7.0.11 for the `-4` artifact.
