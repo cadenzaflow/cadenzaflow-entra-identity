@@ -73,6 +73,8 @@ jobs:
           WANT_VERSION: ${{ inputs.version }}
           TARGETS: ${{ inputs.targets }}
         run: |
+          # The Maven of the runner image changes with the image; say which one built the release.
+          mvn -v | head -n 1
           if [ -n "${WANT_VERSION}" ]; then
             mvn -B -q org.codehaus.mojo:versions-maven-plugin:2.17.1:set \
               -DnewVersion="${WANT_VERSION}" -DgenerateBackupPoms=false
