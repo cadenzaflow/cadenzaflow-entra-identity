@@ -14,7 +14,7 @@
   <description>
     Primary artifact of the CadenzaFlow Entra ID identity plugin, compiled
     against the Spring 6 line - which is what the Run and Tomcat distributions
-    ship (platform 1.2.1 runs Spring Boot 3.5 / Spring Framework 6.2). For
+    ship (platform 1.3.1 runs Spring Boot 3.5 / Spring Framework 6.2). For
     Spring Boot 4 and the starter-4 family, use cadenzaflow-entra-identity-4.
   </description>
 
